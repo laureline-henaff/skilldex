@@ -1,10 +1,10 @@
-# skillmap
+# skilldex
 
-> Qui sait faire quoi ? La cartographie des compétences de vos employés, en Laravel.
+> Qui sait faire quoi ? L’index des compétences de vos employés, en Laravel.
 
 _Laureline_
 
-**skillmap** est un projet d'initiation au framework Laravel (PHP). Il gère deux ensembles, des **employés** et des **compétences**, ainsi que la relation qui les lie (un employé *a* des compétences).
+**skilldex** est un projet d'initiation au framework Laravel (PHP). Il gère deux ensembles, des **employés** et des **compétences**, ainsi que la relation qui les lie (un employé *a* des compétences).
 
 ## Fonctionnalités
 
