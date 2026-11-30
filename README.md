@@ -1,2 +1,57 @@
-# Initiation au Framework Laravel (PHP)
+# skillmap
+
+> Qui sait faire quoi ? La cartographie des compétences de vos employés, en Laravel.
+
 _Laureline_
+
+**skillmap** est un projet d'initiation au framework Laravel (PHP). Il gère deux ensembles, des **employés** et des **compétences**, ainsi que la relation qui les lie (un employé *a* des compétences).
+
+## Fonctionnalités
+
+- **Accueil avec contrôle d'accès** : on saisit son nom, puis le middleware `BasicAuth` vérifie qu'il fait partie des utilisateurs connus.
+- **Page « Bonjour »** : message personnalisé, avec le nom de l'utilisateur gardé en session.
+- **Employés** : liste complète (matricule, nom, prénom) et recherche par nom et prénom.
+- **Compétences** : liste complète et recherche par nom.
+- **Création à la volée** : si une recherche ne donne rien, l'application propose de créer l'élément.
+
+## Modèle de données
+
+| Table         | Colonnes                         | Rôle                                   |
+|---------------|----------------------------------|----------------------------------------|
+| `employes`    | `id_employe`, `nom`, `prenom`    | Les employés                           |
+| `competences` | `id_competence`, `nom`           | Les compétences                        |
+| `avoir`       | `id_employe`, `id_competence`    | Table pivot employé ↔ compétence (clé primaire double, suppression en cascade) |
+
+## Routes
+
+| URL                     | Nom de route         | Action                                  |
+|-------------------------|----------------------|-----------------------------------------|
+| `/`                     | `home`               | Formulaire d'accueil                    |
+| `/bonjour/{nom}`        | `hello`              | Page d'accueil personnalisée            |
+| `/bonjourbis`           | `welcome`            | Idem, protégée par `basicauth`          |
+| `/employes`             | `employes.all`       | Liste des employés                      |
+| `/employes/find`        | `employes.find`      | Recherche d'un employé                  |
+| `/employes/store`       | `employes.store`     | Création d'un employé                   |
+| `/competences`          | `competences.all`    | Liste des compétences                   |
+| `/competences/find`     | `competences.find`   | Recherche d'une compétence              |
+| `/competences/store`    | `competences.store`  | Création d'une compétence               |
+
+## Stack
+
+- PHP ≥ 5.6.4
+- Laravel 5.4 (Eloquent, Blade, migrations, middleware)
+- MySQL
+
+## Installation
+
+```bash
+cd cours-laravel
+composer install
+cp .env.example .env
+php artisan key:generate
+# Renseigner les accès MySQL (DB_DATABASE, DB_USERNAME, DB_PASSWORD) dans .env
+php artisan migrate
+php artisan serve
+```
+
+L'application est ensuite accessible sur http://localhost:8000.
