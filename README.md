@@ -45,7 +45,7 @@ _Laureline_
 ## Installation
 
 ```bash
-cd cours-laravel
+cd skilldex
 composer install
 cp .env.example .env
 php artisan key:generate

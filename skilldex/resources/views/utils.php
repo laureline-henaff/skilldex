@@ -5,7 +5,7 @@
     $identifiant = "root";
     $password = "";
     $serveur = "localhost";
-    $bdd = "cours-laravel";
+    $bdd = "skilldex";
 
     // Connexion
     $connexion = null;

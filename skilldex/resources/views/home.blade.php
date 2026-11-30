@@ -15,7 +15,7 @@
         padding-top: 1.5rem;
       }
     </style>    
-  <title>Cours Lavarel</title>
+  <title>skilldex</title>
   </head>
   <body>
     <form method="get" action="{{ route('welcome') }}">
