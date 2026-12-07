@@ -465,7 +465,10 @@ table.table {
   .page { padding-top: 1.5rem; }
   .page-title { font-size: 2.1rem; }
   .nav { margin-left: 0; width: 100%; }
-  .table th, .table td { padding-left: 1rem; padding-right: 1rem; }
+  .table th, .table td { padding-left: .75rem; padding-right: .75rem; }
+  .table .actions form { display: block; }
+  .table .actions form + form { margin-top: .35rem; }
   .form-grid .btn { width: 100%; }
   .table .actions .btn-label { display: none; }
+  .table .hide-sm { display: none; }
 }
