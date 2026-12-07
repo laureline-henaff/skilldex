@@ -13,6 +13,7 @@ _Laureline_
 - **Employés** : liste complète (matricule, nom, prénom) et recherche par nom et prénom.
 - **Compétences** : liste complète et recherche par nom.
 - **Création à la volée** : si une recherche ne donne rien, l'application propose de créer l'élément.
+- **Interface soignée** : gabarit Blade commun (`layouts/app.blade.php`) avec barre de navigation, cartes, tableaux filtrables pendant la frappe et mise en page adaptée aux téléphones. La feuille de style est dans `public/css/style.css`.
 
 ## Modèle de données
 

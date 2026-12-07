@@ -1,51 +1,43 @@
-<!DOCTYPE html>
-      <html lang="en" dir="ltr">
-        <head>
-          <meta charset="utf-8">
-          <title>Employés</title>
-          <style>
-            body{
-              text-align: center;
-            }
+@extends('layouts.app')
 
-            a{
-              text-decoration: none;
-              color: black;
-            }
+@section('title', 'Employés')
 
-            h1, th{
-              font-weight: normal;
-            }
+@section('content')
+  <div class="page-header">
+    <div>
+      <span class="eyebrow">Annuaire</span>
+      <h1 class="page-title">Les employés</h1>
+      <p class="page-subtitle">Tous les employés de l'entreprise.</p>
+    </div>
+  </div>
 
-            table {
-              display: grid;
-              text-align: center;
-              justify-content: center;
-              border-collapse: collapse;
-            }
-
-            td, th{
-              padding: 0.5rem;
-            }
-
-            th, td{
-              border: 1px solid black;
-            }
-          </style>
-        </head>
-        <body>
-          <h1>Les employés sont :</h1>
-          <?php
-              echo '<table>';
-              echo '<tr><th>Matricule</th><th>Nom</th><th>Prénom</th></tr>';
-              foreach($employes as $employe){
-                echo "<tr><td>".$employe->id_employe."</td>";
-                echo "<td>".$employe->nom."</td>";
-                echo "<td>".$employe->prenom."</td>";              
-              }
-              echo "</table>";
-          ?>
-          <br />
-          <a href="{{route('hello', ['nom'=> session('user_name')])}}">Home</a>
-        </body>
-      </html>
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Liste des employés <span class="count">{{ count($employes) }}</span></h2>
+      @include('partials.filtre', ['cible' => '#table-employes', 'placeholder' => 'Filtrer les employés'])
+    </div>
+    @if(count($employes) > 0)
+      <div class="table-wrap">
+        <table class="table" id="table-employes">
+          <thead><tr><th>Employé</th><th>Nom</th><th>Prénom</th><th>Matricule</th></tr></thead>
+          <tbody>
+            @foreach($employes as $employe)
+              <tr>
+                <td><span class="avatar">{{ mb_strtoupper(mb_substr($employe->prenom, 0, 1) . mb_substr($employe->nom, 0, 1)) }}</span></td>
+                <td><span class="person-name">{{ $employe->nom }}</span></td>
+                <td>{{ $employe->prenom }}</td>
+                <td><span class="code">{{ $employe->id_employe }}</span></td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    @else
+      <div class="empty">
+        <div class="empty-icon">@include('partials.icone', ['nom' => 'vide'])</div>
+        <div class="empty-title">Aucun employé</div>
+        <div>Cherchez un employé depuis l'accueil pour le créer.</div>
+      </div>
+    @endif
+  </div>
+@endsection
