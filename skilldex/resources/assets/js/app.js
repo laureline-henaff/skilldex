@@ -1,3 +1,6 @@
+import Vue from 'vue';
+import Example from './components/Example.vue';
+
 
 /**
  * First we will load all of this project's JavaScript dependencies which
@@ -7,7 +10,7 @@
 
 require('./bootstrap');
 
-window.Vue = require('vue');
+window.Vue = Vue;
 
 /**
  * Next, we will create a fresh Vue application instance and attach it to
@@ -15,7 +18,7 @@ window.Vue = require('vue');
  * or customize the JavaScript scaffolding to fit your unique needs.
  */
 
-Vue.component('example', require('./components/Example.vue'));
+Vue.component('example', Example);
 
 const app = new Vue({
     el: '#app'
