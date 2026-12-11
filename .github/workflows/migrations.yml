@@ -1,0 +1,191 @@
+name: Migrations Skilldex
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      simulation:
+        description: Tester MySQL sans ouvrir de pull request
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skilldex-migrations-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  planifier:
+    name: Choisir les versions MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+      candidate: ${{ steps.versions.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Préparer la matrice MySQL
+        id: versions
+        run: |
+          set -euo pipefail
+          actuelle=$(<.github/migrations/mysql-version)
+          candidate=
+          case "$actuelle" in
+            8.0) candidate=8.4 ;;
+            8.4) ;;
+            *)
+              echo "::error::Version MySQL inconnue dans .github/migrations/mysql-version"
+              exit 1
+              ;;
+          esac
+
+          versions=$(jq -cn --arg actuelle "$actuelle" --arg candidate "$candidate" \
+            '[$actuelle, $candidate] | map(select(length > 0))')
+          {
+            echo "versions=$versions"
+            echo "candidate=$candidate"
+          } >> "$GITHUB_OUTPUT"
+
+  verifier:
+    name: Migrations Laravel sur MySQL ${{ matrix.mysql }}
+    needs: planifier
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ${{ fromJSON(needs.planifier.outputs.versions) }}
+    services:
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: root-ci
+          MYSQL_DATABASE: skilldex_ci
+          MYSQL_USER: skilldex
+          MYSQL_PASSWORD: skilldex-ci
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=24
+    defaults:
+      run:
+        working-directory: skilldex
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: skilldex_ci
+      DB_USERNAME: skilldex
+      DB_PASSWORD: skilldex-ci
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # 2.37.1
+        with:
+          php-version: '7.4'
+          extensions: mbstring, pdo_mysql
+          tools: composer:v2
+          coverage: none
+      - name: Installer les dépendances verrouillées
+        run: composer install --no-interaction --no-progress --prefer-dist --no-plugins --no-scripts
+      - name: Appliquer, annuler et rejouer les migrations
+        env:
+          DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          set -euo pipefail
+
+          compter_migrations() {
+            docker exec -e MYSQL_PWD="$DB_PASSWORD" "$MYSQL_CONTAINER" \
+              mysql --batch --skip-column-names --user="$DB_USERNAME" "$DB_DATABASE" \
+              -e 'SELECT COUNT(*) FROM migrations'
+          }
+
+          attendues=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
+          test "$attendues" -gt 0
+
+          php artisan migrate --force
+          test "$(compter_migrations)" -eq "$attendues"
+
+          php artisan migrate --force
+          test "$(compter_migrations)" -eq "$attendues"
+
+          php artisan migrate:rollback --force
+          test "$(compter_migrations)" -eq 0
+
+          php artisan migrate --force
+          test "$(compter_migrations)" -eq "$attendues"
+          php artisan migrate:status
+
+  proposer:
+    name: Proposer MySQL ${{ needs.planifier.outputs.candidate }}
+    needs: [planifier, verifier]
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      needs.planifier.outputs.candidate != '' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.simulation))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Ouvrir la pull request MySQL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          CANDIDATE: ${{ needs.planifier.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          fichier=.github/migrations/mysql-version
+          prefixe="automation/mysql-$CANDIDATE-"
+          branche="$prefixe${GITHUB_SHA:0:12}"
+
+          if [[ $(git ls-remote origin "refs/heads/$BASE" | cut -f1) != "$GITHUB_SHA" ]]; then
+            echo "::error::La branche $BASE a avancé depuis les vérifications. Relancer le workflow."
+            exit 1
+          fi
+
+          pr=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f base="$BASE" -f state=all -F per_page=100 \
+            | jq -r --arg prefixe "$prefixe" '.[] | select(.head.ref | startswith($prefixe)) | .html_url')
+          if [[ -n "$pr" ]]; then
+            echo "Proposition MySQL déjà publiée ($pr)."
+            exit 0
+          fi
+
+          printf '%s\n' "$CANDIDATE" > "$fichier"
+          titre="Teste MySQL $CANDIDATE pour Skilldex"
+          if [[ -z $(git ls-remote origin "refs/heads/$branche") ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add "$fichier"
+            git commit -m "$titre"
+            git push origin "HEAD:refs/heads/$branche"
+          else
+            # Réutiliser la branche si une exécution précédente a échoué avant l'ouverture de la PR.
+            git fetch --depth=2 origin "refs/heads/$branche"
+            test "$(git rev-parse FETCH_HEAD^)" = "$GITHUB_SHA"
+            test "$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD)" = "$fichier"
+            git show "FETCH_HEAD:$fichier" | cmp - "$fichier"
+          fi
+
+          cat > "$RUNNER_TEMP/mysql-pr.md" <<BODY
+          Passe la version MySQL de référence de la CI à $CANDIDATE.
+
+          Les migrations Laravel ont été appliquées, annulées et rejouées sur MySQL dans [cette exécution]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+          BODY
+          gh pr create --base "$BASE" --head "$branche" --title "$titre" --body-file "$RUNNER_TEMP/mysql-pr.md"

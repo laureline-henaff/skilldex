@@ -56,3 +56,13 @@ php artisan serve
 ```
 
 L'application est ensuite accessible sur http://localhost:8000.
+
+## Bot de migrations
+
+[GitHub Actions](https://github.com/laureline-henaff/skilldex/actions/workflows/migrations.yml) applique les migrations Laravel sur une base MySQL temporaire, vérifie qu'un second passage n'ajoute aucune migration, puis annule et rejoue les migrations. Le workflow utilise PHP 7.4 pour exécuter les dépendances verrouillées de Laravel 5.4.
+
+La version MySQL de référence de la CI est définie dans `.github/migrations/mysql-version`. Le workflow tourne sur les pull requests, les pushs sur `main`, le lundi et lors des lancements manuels. La CI teste aussi MySQL 8.4 tant que la référence est 8.0. Le passage à 8.4 concerne la CI. Le workflow n'accède à aucune base déployée.
+
+Après le passage des tests, le workflow planifié peut ouvrir une pull request MySQL. Un lancement manuel reste en simulation par défaut. Pour publier une proposition manuellement, désactiver `simulation` sur `main`. La publication nécessite l'option **Allow GitHub Actions to create and approve pull requests** dans les paramètres Actions du dépôt. La fusion reste manuelle.
+
+Dependabot propose chaque semaine des mises à jour pour Composer, npm et les actions GitHub. Les tests de migration couvrent le backend et le schéma MySQL. La compilation des assets frontend se vérifie séparément.
