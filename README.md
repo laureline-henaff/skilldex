@@ -57,6 +57,17 @@ php artisan serve
 
 L'application est ensuite accessible sur http://localhost:8000.
 
+## Compilation des assets
+
+Depuis `skilldex/`, avec Node.js 22 ou une version ultérieure :
+
+```bash
+npm ci
+npm run production
+```
+
+Laravel Mix génère `public/js/app.js` et `public/css/app.css`.
+
 ## Bot de migrations
 
 [GitHub Actions](https://github.com/laureline-henaff/skilldex/actions/workflows/migrations.yml) applique les migrations Laravel sur une base MySQL temporaire, vérifie qu'un second passage n'ajoute aucune migration, puis annule et rejoue les migrations. Le workflow utilise PHP 7.4 pour exécuter les dépendances verrouillées de Laravel 5.4.
@@ -65,4 +76,4 @@ La version MySQL de référence de la CI est définie dans `.github/migrations/m
 
 Après le passage des tests, le workflow planifié peut ouvrir une pull request MySQL. Un lancement manuel reste en simulation par défaut. Pour publier une proposition manuellement, désactiver `simulation` sur `main`. La publication nécessite l'option **Allow GitHub Actions to create and approve pull requests** dans les paramètres Actions du dépôt. La fusion reste manuelle.
 
-Dependabot propose chaque semaine des mises à jour pour Composer, npm et les actions GitHub. Les tests de migration couvrent le backend et le schéma MySQL. La compilation des assets frontend se vérifie séparément.
+Dependabot propose chaque semaine des mises à jour pour Composer, npm et les actions GitHub. Le workflow vérifie les migrations MySQL et la compilation de production des assets.
