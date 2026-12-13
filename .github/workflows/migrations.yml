@@ -161,7 +161,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm exec --yes --package=npm-check-updates@19.6.1 -- ncu --upgrade --target minor --peer \
-            --reject 'vue,vue-template-compiler,vue-loader'
+            --reject 'vue,vue-template-compiler,vue-loader,webpack,laravel-mix'
           npm update --package-lock-only --ignore-scripts --no-audit --no-fund
           if git diff --quiet HEAD -- package.json package-lock.json; then
             python3 ../.github/scripts/propose-updates.py --npm-major
