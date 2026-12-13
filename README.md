@@ -76,4 +76,6 @@ La CI utilise MySQL 8.4, la version définie dans [`.github/migrations/mysql-ver
 
 Quand une version candidate est configurée, le workflow peut ouvrir une pull request après la réussite des tests. La configuration actuelle s’arrête à MySQL 8.4. Un lancement manuel reste en simulation par défaut. Pour publier une proposition lorsqu'une candidate est disponible, désactiver `simulation` sur `main`. La publication nécessite l'option **Allow GitHub Actions to create and approve pull requests** dans les paramètres Actions du dépôt. La fusion reste manuelle.
 
-Dependabot propose chaque semaine des mises à jour pour Composer, npm et les actions GitHub. Le workflow vérifie les migrations MySQL et la compilation de production des assets.
+Le même workflow prépare chaque semaine des mises à jour Composer et npm. Il teste les dépendances Composer avec les migrations Laravel et compile les assets avec le candidat npm avant de proposer les PR. L’audit Composer signale les alertes et ses blocages restent actifs. Les changements majeurs de Laravel, de PHPUnit et de la chaîne Vue 2 restent préparés à la main. Le lancement manuel simule les mises à jour par défaut.
+
+Le bot suit aussi les versions des actions GitHub, avec des références épinglées à un commit. Il lui faut le secret `SKILLDEX_WORKFLOWS_TOKEN`, autorisé à écrire les contenus, les pull requests et les workflows de Skilldex, pour proposer la PR correspondante. Sans ce secret, il joint le fichier candidat à l’exécution.
