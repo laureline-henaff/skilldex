@@ -72,7 +72,9 @@ def update_composer(report):
         "--no-interaction", "--no-ansi", "--no-plugins", "--no-scripts",
     ))
     notes = []
-    packages = outdated["installed"]
+    packages = outdated.get("locked", outdated.get("installed"))
+    if not isinstance(packages, list):
+        raise RuntimeError("Format inattendu pour les dépendances Composer verrouillées.")
     for package in sorted(packages, key=lambda p: p.get("latest-status") != "semver-safe-update"):
         name = package["name"]
         section = "require-dev" if name in manifest["require-dev"] else "require"
@@ -122,7 +124,9 @@ def update_one_npm_major():
     for name in sorted(upgrades):
         target = re.fullmatch(r"[~^]?(\d+)\.\d+\.\d+", upgrades[name])
         current = locked.get(f"node_modules/{name}", {}).get("version")
-        if not current or not target or int(target[1]) <= version(current)[0]:
+        if not current or not re.fullmatch(r"\d+\.\d+\.\d+", current) or not target:
+            continue
+        if int(target[1]) <= version(current)[0]:
             continue
         section = "dependencies" if name in manifest.get("dependencies", {}) else "devDependencies"
         if name not in manifest.get(section, {}) or name in NPM_MANUAL:
