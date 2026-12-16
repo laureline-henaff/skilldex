@@ -118,14 +118,6 @@ jobs:
             git diff --stat HEAD -- composer.json composer.lock >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Signaler les alertes Composer du verrou
-        if: always()
-        run: |
-          echo '### Audit de sécurité Composer' >> "$GITHUB_STEP_SUMMARY"
-          if ! composer audit --locked --no-interaction --no-plugins --no-scripts --format=summary >> "$GITHUB_STEP_SUMMARY" 2>&1; then
-            echo "Consulter les alertes Composer : certaines peuvent nécessiter une migration manuelle." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.candidat.outputs.changed == 'true'
         with:
@@ -430,6 +422,139 @@ jobs:
             -f "context=Migrations Skilldex / candidat $TYPE" -f target_url="$execution" > /dev/null
           gh pr create --base "$BASE" --head "$branche" --title "$titre" \
             --body "Candidat validé par le bot de migrations de Skilldex. Exécution : $execution" >> "$GITHUB_STEP_SUMMARY"
+
+  alertes-securite:
+    name: Signaler les alertes de sécurité
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      composer: ${{ steps.audit.outputs.composer }}
+      npm: ${{ steps.audit.outputs.npm }}
+    defaults:
+      run:
+        working-directory: skilldex
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '7.4'
+          tools: composer:v2
+          coverage: none
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+
+      # Même source que les alertes Dependabot (base GitHub Advisory), lue depuis les verrous sans rien installer.
+      - name: Auditer composer.lock et package-lock.json
+        id: audit
+        run: |
+          rapport="$RUNNER_TEMP/alertes-securite/rapport.md"
+          mkdir -p "$(dirname "$rapport")"
+          composer audit --locked --no-interaction --no-plugins --no-scripts \
+            --format=json --abandoned=report > "$RUNNER_TEMP/composer-audit.json" || true
+          npm audit --package-lock-only --json > "$RUNNER_TEMP/npm-audit.json" || true
+          python3 ../.github/scripts/alertes-securite.py \
+            "$RUNNER_TEMP/composer-audit.json" "$RUNNER_TEMP/npm-audit.json" "$rapport"
+          cat "$rapport" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Annoter l'exécution
+        env:
+          COMPOSER: ${{ steps.audit.outputs.composer }}
+          NPM: ${{ steps.audit.outputs.npm }}
+          RESUME_COMPOSER: ${{ steps.audit.outputs.resume_composer }}
+          RESUME_NPM: ${{ steps.audit.outputs.resume_npm }}
+        run: |
+          for ecosysteme in Composer npm; do
+            if [[ $ecosysteme == Composer ]]; then nombre=$COMPOSER resume=$RESUME_COMPOSER; else nombre=$NPM resume=$RESUME_NPM; fi
+            if [[ $nombre == -1 ]]; then
+              echo "::warning title=Alertes $ecosysteme::L'audit $ecosysteme n'a pas abouti, voir le journal du job."
+            elif [[ $nombre -gt 0 ]]; then
+              echo "::warning title=Alertes $ecosysteme::$nombre alerte(s) de sécurité : $resume. Détail dans le résumé de l'exécution."
+            fi
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skilldex-alertes-securite
+          path: ${{ runner.temp }}/alertes-securite/
+          if-no-files-found: error
+          retention-days: 7
+
+  publier-alertes:
+    name: Tenir à jour l'issue des alertes de sécurité
+    needs: alertes-securite
+    if: >-
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.simulation))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: skilldex-alertes-securite
+          path: ${{ runner.temp }}/alertes-securite
+
+      - name: Créer, mettre à jour ou fermer l'issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPOSER: ${{ needs.alertes-securite.outputs.composer }}
+          NPM: ${{ needs.alertes-securite.outputs.npm }}
+        run: |
+          set -euo pipefail
+          titre="Alertes de sécurité des dépendances Skilldex"
+          execution="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          marqueur="<!-- alertes-securite composer=$COMPOSER npm=$NPM -->"
+          corps="$RUNNER_TEMP/issue.md"
+          {
+            echo "$marqueur"
+            echo "Issue tenue à jour chaque semaine par le workflow Migrations Skilldex."
+            echo
+            cat "$RUNNER_TEMP/alertes-securite/rapport.md"
+            echo
+            echo "Dernière vérification : [exécution $GITHUB_RUN_ID]($execution)."
+          } > "$corps"
+
+          issue=$(gh api --method GET "repos/$GITHUB_REPOSITORY/issues" -f state=open -F per_page=100 \
+            | jq -c --arg titre "$titre" \
+              'map(select(.pull_request == null and .title == $titre and .user.login == "github-actions[bot]")) | first // empty')
+
+          if [[ $COMPOSER == -1 || $NPM == -1 ]]; then
+            echo "Un audit n'a pas abouti : l'issue n'est pas modifiée." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ $((COMPOSER + NPM)) -eq 0 ]]; then
+            if [[ -n "$issue" ]]; then
+              numero=$(jq -r .number <<< "$issue")
+              gh api "repos/$GITHUB_REPOSITORY/issues/$numero/comments" \
+                -f body="Plus aucune alerte de sécurité ([exécution]($execution))." > /dev/null
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$numero" -f state=closed > /dev/null
+              echo "Issue #$numero fermée : plus aucune alerte." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+
+          if [[ -z "$issue" ]]; then
+            url=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$titre" -F body=@"$corps" --jq .html_url)
+            echo "Issue créée : $url" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          numero=$(jq -r .number <<< "$issue")
+          precedent=$(jq -r '.body // "" | split("\n")[0]' <<< "$issue")
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$numero" -F body=@"$corps" > /dev/null
+          if [[ "$precedent" != "$marqueur" ]]; then
+            # Un commentaire notifie les abonnés, contrairement à une modification du texte de l'issue.
+            gh api "repos/$GITHUB_REPOSITORY/issues/$numero/comments" \
+              -f body="Le nombre d'alertes a changé : $COMPOSER Composer, $NPM npm ([exécution]($execution))." > /dev/null
+          fi
+          echo "Issue #$numero mise à jour." >> "$GITHUB_STEP_SUMMARY"
 
   veille-actions:
     name: Suivre les versions des actions GitHub
